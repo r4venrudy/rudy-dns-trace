@@ -73,3 +73,5 @@ Each archive row also contains the outer archive byte size and its SHA-256 diges
 Content audits and receipt hashes are connected by file identity, size and modification-time checks before and after hashing. Detected changes reject the audit without success JSON. This detects ordinary concurrent replacement/mutation; it is not an atomic snapshot against a writer that can restore metadata.
 
 `--output PATH` saves the full archive JSON receipt after validation. It creates a new file exclusively, preserves existing output files and removes its own partial output on detected write/close errors. The checksum command shares the same persistence helper.
+
+`--baseline RECEIPT.json` adds deterministic added/removed/changed outer-archive identities to the report. Baselines must be current-format SHA-256 receipts, at most eight MiB and 8192 unique archive names, with bounded nesting and duplicate-field rejection. The baseline digest is recorded; it is an operator-supplied reference, not an authenticated attestation.

@@ -65,6 +65,47 @@ def outer_identity(path,limit,expected):
     checked_snapshot(path,expected)
     return expected.st_size,digest.hexdigest()
 
+def load_baseline(path):
+    # The digest describes the exact baseline bytes, not an authenticity claim.
+    with path.open("rb") as stream:raw=stream.read(8*1024*1024+1)
+    if len(raw)>8*1024*1024:raise ValueError("baseline exceeds eight MiB")
+    def unique(pairs):
+        result={}
+        for key,value in pairs:
+            if key in result:raise ValueError("duplicate baseline JSON field")
+            result[key]=value
+        return result
+    def forbidden(value):raise ValueError("baseline JSON requires finite integer numbers")
+    try:value=json.loads(raw,object_pairs_hook=unique,parse_float=forbidden,parse_constant=forbidden)
+    except (RecursionError,UnicodeError) as error:raise ValueError("invalid or deeply nested baseline JSON") from error
+    stack=[(value,0)]
+    while stack:
+        item,depth=stack.pop()
+        if depth>64:raise ValueError("baseline nesting exceeds 64 levels")
+        if isinstance(item,dict):stack.extend((v,depth+1) for v in item.values())
+        elif isinstance(item,list):stack.extend((v,depth+1) for v in item)
+    if not isinstance(value,dict) or value.get("schema")!="rudy.release.archive-report/v1":raise ValueError("unsupported baseline schema")
+    rows=value.get("archives")
+    if not isinstance(rows,list) or not 1<=len(rows)<=8192:raise ValueError("baseline requires 1..8192 archive identities")
+    identities={}
+    for row in rows:
+        if not isinstance(row,dict):raise ValueError("invalid baseline archive identity")
+        name=row.get("name");digest=row.get("sha256");size=row.get("bytes")
+        if not isinstance(name,str) or not name or len(name.encode("utf-8"))>255 or any(c in name for c in ("/","\\","\0")):raise ValueError("invalid baseline archive name")
+        if name in identities:raise ValueError("duplicate baseline archive name")
+        if not isinstance(digest,str) or len(digest)!=64 or any(c not in "0123456789abcdef" for c in digest):raise ValueError("baseline lacks a lowercase SHA-256 identity")
+        if type(size) is not int or not 1<=size<=512*1024*1024:raise ValueError("invalid baseline archive size")
+        identities[name]=digest
+    return identities,hashlib.sha256(raw).hexdigest()
+
+def compare_baseline(path,rows):
+    before,digest=load_baseline(path);after={row["name"]:row["sha256"] for row in rows};changes=[]
+    for name in sorted(before.keys()|after.keys()):
+        if before.get(name)==after.get(name):continue
+        kind="added" if name not in before else "removed" if name not in after else "changed"
+        changes.append(dict(name=name,kind=kind,before_sha256=before.get(name),after_sha256=after.get(name)))
+    return dict(baseline_sha256=digest,changed=bool(changes),changes=changes)
+
 def archive_main(namespace):
     parser=argparse.ArgumentParser(description=namespace.get("__doc__"))
     parser.add_argument("input",type=Path,help="one release archive or a staging directory")
@@ -82,6 +123,7 @@ def archive_main(namespace):
     parser.add_argument("--max-zip-directory-bytes",type=positive_limit(namespace["MAX_ZIP_DIRECTORY_BYTES"]),help="lower the built-in MAX_ZIP_DIRECTORY_BYTES limit")
     parser.add_argument("--max-envelope-bytes",type=positive_limit(namespace["MAX_ENVELOPE_BYTES"]),help="lower the total decoded TAR envelope ceiling")
     parser.add_argument("--output",type=Path,help="save the JSON audit receipt to a new file")
+    parser.add_argument("--baseline",type=Path,help="compare outer archive identities with a saved receipt")
     args=parser.parse_args()
     files=candidates(args.input,namespace.get("MAX_STAGE_ENTRIES",8192))
     overrides={}
@@ -106,9 +148,10 @@ def archive_main(namespace):
             count,total=namespace["verify"](file)
             size,digest=outer_identity(file,namespace["MAX_ARCHIVE"],snapshots[file])
             results.append(dict(name=file.name,entries=count,uncompressed_bytes=total,bytes=size,sha256=digest))
-    if args.json or args.output is not None:
+    if args.json or args.output is not None or args.baseline is not None:
         report=dict(schema="rudy.release.archive-report/v1",policy=policy,archive_count=len(results),archives=results,
                     entries=sum(row["entries"] for row in results),uncompressed_bytes=sum(row["uncompressed_bytes"] for row in results))
+        if args.baseline is not None:report["comparison"]=compare_baseline(args.baseline,results)
         if args.output is not None:
             from release_receipts import write_receipt
             write_receipt(args.output,report)

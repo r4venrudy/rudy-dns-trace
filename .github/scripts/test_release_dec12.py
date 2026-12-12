@@ -42,3 +42,15 @@ class AuditReceiptTests(unittest.TestCase):
         saved=output.read_bytes()
         with self.assertRaises(FileExistsError):self.command(self.archive,'--output',output)
         self.assertEqual(output.read_bytes(),saved)
+
+    def test_archive_baseline(self):
+        baseline=self.folder/'baseline.json';baseline.write_text(self.command(self.archive,'--json'))
+        report=json.loads(self.command(self.folder,'--json','--baseline',baseline))
+        self.assertFalse(report['comparison']['changed'])
+        self.write_archive(b'replacement')
+        report=json.loads(self.command(self.archive,'--json','--baseline',baseline))
+        self.assertEqual([(r['kind'],r['name']) for r in report['comparison']['changes']],[('changed','fixture.zip')])
+        self.assertEqual(report['comparison']['baseline_sha256'],hashlib.sha256(baseline.read_bytes()).hexdigest())
+        for value in ('{}','{"schema":"x","schema":"y"}','{"schema":"rudy.release.archive-report/v1","archives":[]}'):
+            baseline.write_text(value)
+            with self.assertRaises(ValueError):self.command(self.archive,'--baseline',baseline)
