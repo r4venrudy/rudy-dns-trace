@@ -27,3 +27,10 @@ class AuditReceiptTests(unittest.TestCase):
         row=json.loads(self.command(self.archive,'--json'))['archives'][0]
         self.assertEqual(row['bytes'],self.archive.stat().st_size)
         self.assertEqual(row['sha256'],hashlib.sha256(self.archive.read_bytes()).hexdigest())
+
+    def test_audit_to_hash_snapshot(self):
+        original=guard.verify
+        def changing(path):
+            result=original(path);path.write_bytes(b'changed');return result
+        with patch.object(guard,'verify',changing):
+            with self.assertRaisesRegex(ValueError,'changed'):self.command(self.archive,'--json')

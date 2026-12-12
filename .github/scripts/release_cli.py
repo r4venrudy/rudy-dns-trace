@@ -3,6 +3,7 @@ import argparse
 import os
 import json
 import hashlib
+import stat
 from pathlib import Path
 from contextlib import contextmanager
 
@@ -44,17 +45,25 @@ def scoped_limits(namespace,values):
     finally:
         namespace.update(previous)
 
-def outer_identity(path,limit):
-    info=path.stat()
-    if info.st_size>limit:raise ValueError("archive exceeds receipt hashing ceiling")
-    digest=hashlib.sha256();remaining=info.st_size
+def same_snapshot(expected,actual):
+    return stat.S_ISREG(actual.st_mode) and os.path.samestat(expected,actual) and expected.st_size==actual.st_size and expected.st_mtime_ns==actual.st_mtime_ns
+
+def checked_snapshot(path,expected):
+    if not same_snapshot(expected,path.lstat()):raise ValueError("archive changed during audit")
+
+def outer_identity(path,limit,expected):
+    checked_snapshot(path,expected)
+    if expected.st_size>limit:raise ValueError("archive exceeds receipt hashing ceiling")
+    digest=hashlib.sha256();remaining=expected.st_size
     with path.open("rb") as stream:
+        if not same_snapshot(expected,os.fstat(stream.fileno())):raise ValueError("archive changed while opening")
         while remaining:
             chunk=stream.read(min(65536,remaining))
             if not chunk:raise ValueError("archive changed while hashing")
             digest.update(chunk);remaining-=len(chunk)
-        if stream.read(1):raise ValueError("archive changed while hashing")
-    return info.st_size,digest.hexdigest()
+        if stream.read(1) or not same_snapshot(expected,os.fstat(stream.fileno())):raise ValueError("archive changed while hashing")
+    checked_snapshot(path,expected)
+    return expected.st_size,digest.hexdigest()
 
 def archive_main(namespace):
     parser=argparse.ArgumentParser(description=namespace.get("__doc__"))
@@ -87,13 +96,14 @@ def archive_main(namespace):
     if args.max_tar_extension_depth is not None: overrides["MAX_TAR_EXTENSION_DEPTH"]=args.max_tar_extension_depth
     if args.max_zip_directory_bytes is not None: overrides["MAX_ZIP_DIRECTORY_BYTES"]=args.max_zip_directory_bytes
     if args.max_envelope_bytes is not None: overrides["MAX_ENVELOPE_BYTES"]=args.max_envelope_bytes
+    snapshots={file:file.lstat() for file in files}
     results=[]
     policy={}
     with scoped_limits(namespace,overrides):
         policy={key:namespace[key] for key in sorted(namespace) if key.startswith("MAX_") and type(namespace[key]) is int}
         for file in files:
             count,total=namespace["verify"](file)
-            size,digest=outer_identity(file,namespace["MAX_ARCHIVE"])
+            size,digest=outer_identity(file,namespace["MAX_ARCHIVE"],snapshots[file])
             results.append(dict(name=file.name,entries=count,uncompressed_bytes=total,bytes=size,sha256=digest))
     if args.json:
         report=dict(schema="rudy.release.archive-report/v1",policy=policy,archive_count=len(results),archives=results,

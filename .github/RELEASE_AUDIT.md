@@ -69,3 +69,5 @@ python .github/scripts/release_guard.py dist --json --max-entries 5000 --max-gzi
 JSON archive receipts include the effective `MAX_*` resource ceilings used during that invocation, including lower overrides. These are audit settings, not exact RSS measurements.
 
 Each archive row also contains the outer archive byte size and its SHA-256 digest. Hash reads are bounded by the captured file size and built-in archive limit. Hold staging inputs immutable while auditing.
+
+Content audits and receipt hashes are connected by file identity, size and modification-time checks before and after hashing. Detected changes reject the audit without success JSON. This detects ordinary concurrent replacement/mutation; it is not an atomic snapshot against a writer that can restore metadata.
