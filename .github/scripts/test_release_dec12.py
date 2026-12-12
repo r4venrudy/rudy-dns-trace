@@ -34,3 +34,11 @@ class AuditReceiptTests(unittest.TestCase):
             result=original(path);path.write_bytes(b'changed');return result
         with patch.object(guard,'verify',changing):
             with self.assertRaisesRegex(ValueError,'changed'):self.command(self.archive,'--json')
+
+    def test_saved_archive_receipt(self):
+        output=self.folder/'audit.json'
+        self.assertEqual(self.command(self.archive,'--output',output),'')
+        self.assertEqual(json.loads(output.read_text()),json.loads(self.command(self.archive,'--json')))
+        saved=output.read_bytes()
+        with self.assertRaises(FileExistsError):self.command(self.archive,'--output',output)
+        self.assertEqual(output.read_bytes(),saved)

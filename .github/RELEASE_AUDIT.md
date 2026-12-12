@@ -71,3 +71,5 @@ JSON archive receipts include the effective `MAX_*` resource ceilings used durin
 Each archive row also contains the outer archive byte size and its SHA-256 digest. Hash reads are bounded by the captured file size and built-in archive limit. Hold staging inputs immutable while auditing.
 
 Content audits and receipt hashes are connected by file identity, size and modification-time checks before and after hashing. Detected changes reject the audit without success JSON. This detects ordinary concurrent replacement/mutation; it is not an atomic snapshot against a writer that can restore metadata.
+
+`--output PATH` saves the full archive JSON receipt after validation. It creates a new file exclusively, preserves existing output files and removes its own partial output on detected write/close errors. The checksum command shares the same persistence helper.

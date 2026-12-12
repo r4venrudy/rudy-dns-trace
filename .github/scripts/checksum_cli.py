@@ -37,21 +37,8 @@ def checksum_main(namespace):
                 row.update(entries=count,uncompressed_bytes=total)
             report["archive_validation"]=True
         if args.output is not None:
-            payload=json.dumps(report,sort_keys=True)+"\n"
-            identity=None
-            try:
-                with args.output.open("x",encoding="utf-8",newline="\n") as output:
-                    identity=os.fstat(output.fileno())
-                    output.write(payload)
-                    output.flush()
-            except BaseException:
-                # The handle is closed before cleanup, including on Windows.
-                if identity is not None:
-                    try:
-                        if os.path.samestat(identity,args.output.lstat()):args.output.unlink()
-                    except OSError:
-                        pass  # Preserve the original write/close error.
-                raise
+            from release_receipts import write_receipt
+            write_receipt(args.output,report)
             return
     except (OSError,ValueError,zipfile.BadZipFile,tarfile.TarError,EOFError) as error:
         parser.exit(1,f"{error}\n")

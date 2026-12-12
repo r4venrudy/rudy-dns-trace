@@ -81,6 +81,7 @@ def archive_main(namespace):
     parser.add_argument("--max-tar-extension-depth",type=positive_limit(namespace["MAX_TAR_EXTENSION_DEPTH"]),help="lower the built-in MAX_TAR_EXTENSION_DEPTH limit")
     parser.add_argument("--max-zip-directory-bytes",type=positive_limit(namespace["MAX_ZIP_DIRECTORY_BYTES"]),help="lower the built-in MAX_ZIP_DIRECTORY_BYTES limit")
     parser.add_argument("--max-envelope-bytes",type=positive_limit(namespace["MAX_ENVELOPE_BYTES"]),help="lower the total decoded TAR envelope ceiling")
+    parser.add_argument("--output",type=Path,help="save the JSON audit receipt to a new file")
     args=parser.parse_args()
     files=candidates(args.input,namespace.get("MAX_STAGE_ENTRIES",8192))
     overrides={}
@@ -105,9 +106,12 @@ def archive_main(namespace):
             count,total=namespace["verify"](file)
             size,digest=outer_identity(file,namespace["MAX_ARCHIVE"],snapshots[file])
             results.append(dict(name=file.name,entries=count,uncompressed_bytes=total,bytes=size,sha256=digest))
-    if args.json:
+    if args.json or args.output is not None:
         report=dict(schema="rudy.release.archive-report/v1",policy=policy,archive_count=len(results),archives=results,
                     entries=sum(row["entries"] for row in results),uncompressed_bytes=sum(row["uncompressed_bytes"] for row in results))
-        print(json.dumps(report,sort_keys=True))
+        if args.output is not None:
+            from release_receipts import write_receipt
+            write_receipt(args.output,report)
+        else:print(json.dumps(report,sort_keys=True))
     else:
         print("Verified release archives:",len(results))
