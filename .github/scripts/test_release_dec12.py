@@ -22,3 +22,8 @@ class AuditReceiptTests(unittest.TestCase):
         self.assertEqual(report['policy']['MAX_ENTRIES'],2)
         self.assertEqual(report['policy']['MAX_MEMBER'],guard.MAX_MEMBER)
         self.assertNotEqual(guard.MAX_ENTRIES,2)
+
+    def test_outer_archive_identity(self):
+        row=json.loads(self.command(self.archive,'--json'))['archives'][0]
+        self.assertEqual(row['bytes'],self.archive.stat().st_size)
+        self.assertEqual(row['sha256'],hashlib.sha256(self.archive.read_bytes()).hexdigest())

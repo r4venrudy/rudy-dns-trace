@@ -1,6 +1,7 @@
 from contextlib import redirect_stdout,redirect_stderr
 from io import StringIO
 import json
+import hashlib
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -29,7 +30,7 @@ class ReleaseCommandTests(unittest.TestCase):
         report=json.loads(self.command(self.archive,"--json"))
         self.assertEqual(report["schema"],"rudy.release.archive-report/v1")
         self.assertEqual((report["archive_count"],report["entries"],report["uncompressed_bytes"]),(1,2,14))
-        self.assertEqual(report["archives"],[dict(name="fixture.zip",entries=2,uncompressed_bytes=14)])
+        self.assertEqual(report["archives"],[dict(name="fixture.zip",entries=2,uncompressed_bytes=14,bytes=self.archive.stat().st_size,sha256=hashlib.sha256(self.archive.read_bytes()).hexdigest())])
         self.assertEqual(self.command(self.folder,"--json"),self.command(self.archive,"--json"))
         invalid=self.folder/"later.zip";invalid.write_bytes(b"not an archive")
         out=StringIO()

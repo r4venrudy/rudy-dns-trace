@@ -2,6 +2,7 @@
 import argparse
 import os
 import json
+import hashlib
 from pathlib import Path
 from contextlib import contextmanager
 
@@ -43,6 +44,18 @@ def scoped_limits(namespace,values):
     finally:
         namespace.update(previous)
 
+def outer_identity(path,limit):
+    info=path.stat()
+    if info.st_size>limit:raise ValueError("archive exceeds receipt hashing ceiling")
+    digest=hashlib.sha256();remaining=info.st_size
+    with path.open("rb") as stream:
+        while remaining:
+            chunk=stream.read(min(65536,remaining))
+            if not chunk:raise ValueError("archive changed while hashing")
+            digest.update(chunk);remaining-=len(chunk)
+        if stream.read(1):raise ValueError("archive changed while hashing")
+    return info.st_size,digest.hexdigest()
+
 def archive_main(namespace):
     parser=argparse.ArgumentParser(description=namespace.get("__doc__"))
     parser.add_argument("input",type=Path,help="one release archive or a staging directory")
@@ -80,7 +93,8 @@ def archive_main(namespace):
         policy={key:namespace[key] for key in sorted(namespace) if key.startswith("MAX_") and type(namespace[key]) is int}
         for file in files:
             count,total=namespace["verify"](file)
-            results.append(dict(name=file.name,entries=count,uncompressed_bytes=total))
+            size,digest=outer_identity(file,namespace["MAX_ARCHIVE"])
+            results.append(dict(name=file.name,entries=count,uncompressed_bytes=total,bytes=size,sha256=digest))
     if args.json:
         report=dict(schema="rudy.release.archive-report/v1",policy=policy,archive_count=len(results),archives=results,
                     entries=sum(row["entries"] for row in results),uncompressed_bytes=sum(row["uncompressed_bytes"] for row in results))
