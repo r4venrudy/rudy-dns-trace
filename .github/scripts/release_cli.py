@@ -148,6 +148,9 @@ def archive_main(namespace):
             count,total=namespace["verify"](file)
             size,digest=outer_identity(file,namespace["MAX_ARCHIVE"],snapshots[file])
             results.append(dict(name=file.name,entries=count,uncompressed_bytes=total,bytes=size,sha256=digest))
+    if args.input.is_dir() and candidates(args.input,namespace.get("MAX_STAGE_ENTRIES",8192))!=files:
+        raise ValueError("release archive inventory changed during audit")
+    for file,info in snapshots.items():checked_snapshot(file,info)
     if args.json or args.output is not None or args.baseline is not None:
         report=dict(schema="rudy.release.archive-report/v1",policy=policy,archive_count=len(results),archives=results,
                     entries=sum(row["entries"] for row in results),uncompressed_bytes=sum(row["uncompressed_bytes"] for row in results))

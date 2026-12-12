@@ -54,3 +54,10 @@ class AuditReceiptTests(unittest.TestCase):
         for value in ('{}','{"schema":"x","schema":"y"}','{"schema":"rudy.release.archive-report/v1","archives":[]}'):
             baseline.write_text(value)
             with self.assertRaises(ValueError):self.command(self.archive,'--baseline',baseline)
+
+    def test_inventory_during_audit(self):
+        original=guard.verify
+        def adding(path):
+            result=original(path);(self.folder/'extra.zip').write_bytes(path.read_bytes());return result
+        with patch.object(guard,'verify',adding):
+            with self.assertRaisesRegex(ValueError,'inventory changed'):self.command(self.folder,'--json')
