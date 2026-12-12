@@ -124,7 +124,9 @@ def archive_main(namespace):
     parser.add_argument("--max-envelope-bytes",type=positive_limit(namespace["MAX_ENVELOPE_BYTES"]),help="lower the total decoded TAR envelope ceiling")
     parser.add_argument("--output",type=Path,help="save the JSON audit receipt to a new file")
     parser.add_argument("--baseline",type=Path,help="compare outer archive identities with a saved receipt")
+    parser.add_argument("--fail-on-change",action="store_true",help="exit 1 when a baseline comparison finds changed archive identities")
     args=parser.parse_args()
+    if args.fail_on_change and args.baseline is None:parser.error("--fail-on-change requires --baseline")
     files=candidates(args.input,namespace.get("MAX_STAGE_ENTRIES",8192))
     overrides={}
     if args.max_archive_bytes is not None: overrides["MAX_ARCHIVE"]=args.max_archive_bytes
@@ -161,3 +163,5 @@ def archive_main(namespace):
         else:print(json.dumps(report,sort_keys=True))
     else:
         print("Verified release archives:",len(results))
+
+    if args.fail_on_change and report["comparison"]["changed"]:raise SystemExit(1)

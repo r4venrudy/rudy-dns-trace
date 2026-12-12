@@ -77,3 +77,10 @@ Content audits and receipt hashes are connected by file identity, size and modif
 `--baseline RECEIPT.json` adds deterministic added/removed/changed outer-archive identities to the report. Baselines must be current-format SHA-256 receipts, at most eight MiB and 8192 unique archive names, with bounded nesting and duplicate-field rejection. The baseline digest is recorded; it is an operator-supplied reference, not an authenticated attestation.
 
 Before emitting a receipt, directory archives are enumerated again and all initially audited file snapshots are checked. A changed archive inventory or earlier file replacement rejects the complete report. Non-archive staging files are not treated as archive identities.
+
+`--fail-on-change` requires `--baseline`. A detected identity change exits 1 after emitting/saving the complete comparison receipt. Unchanged identities exit normally; invalid inputs still fail validation.
+
+```sh
+python .github/scripts/release_guard.py dist --output approved.json
+python .github/scripts/release_guard.py dist --baseline approved.json --json --fail-on-change
+```

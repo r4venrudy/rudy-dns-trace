@@ -61,3 +61,14 @@ class AuditReceiptTests(unittest.TestCase):
             result=original(path);(self.folder/'extra.zip').write_bytes(path.read_bytes());return result
         with patch.object(guard,'verify',adding):
             with self.assertRaisesRegex(ValueError,'inventory changed'):self.command(self.folder,'--json')
+
+    def test_drift_gate(self):
+        baseline=self.folder/'baseline.json';baseline.write_text(self.command(self.archive,'--json'))
+        self.command(self.archive,'--baseline',baseline,'--fail-on-change')
+        self.write_archive(b'changed')
+        out=StringIO()
+        with patch.object(sys,'argv',['release_guard.py',str(self.archive),'--baseline',str(baseline),'--fail-on-change','--json']),redirect_stdout(out):
+            with self.assertRaises(SystemExit) as status:guard.main()
+        self.assertEqual(status.exception.code,1)
+        self.assertTrue(json.loads(out.getvalue())['comparison']['changed'])
+        with self.assertRaises(SystemExit):self.command(self.archive,'--fail-on-change')
