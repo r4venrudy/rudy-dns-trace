@@ -63,3 +63,7 @@ python .github/scripts/release_guard.py dist --json --max-entries 5000 --max-gzi
 ```
 
 `--max-envelope-bytes N` caps the entire decoded gzip/XZ TAR envelope, including metadata records, alignment padding and end records. It does not replace per-file or aggregate payload ceilings. The effective ceiling is the lower of this value and the existing payload-plus-overhead bound. ZIP inputs do not have a TAR envelope.
+
+## Bound audit receipts
+
+JSON archive receipts include the effective `MAX_*` resource ceilings used during that invocation, including lower overrides. These are audit settings, not exact RSS measurements.

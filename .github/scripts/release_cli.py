@@ -75,12 +75,14 @@ def archive_main(namespace):
     if args.max_zip_directory_bytes is not None: overrides["MAX_ZIP_DIRECTORY_BYTES"]=args.max_zip_directory_bytes
     if args.max_envelope_bytes is not None: overrides["MAX_ENVELOPE_BYTES"]=args.max_envelope_bytes
     results=[]
+    policy={}
     with scoped_limits(namespace,overrides):
+        policy={key:namespace[key] for key in sorted(namespace) if key.startswith("MAX_") and type(namespace[key]) is int}
         for file in files:
             count,total=namespace["verify"](file)
             results.append(dict(name=file.name,entries=count,uncompressed_bytes=total))
     if args.json:
-        report=dict(schema="rudy.release.archive-report/v1",archive_count=len(results),archives=results,
+        report=dict(schema="rudy.release.archive-report/v1",policy=policy,archive_count=len(results),archives=results,
                     entries=sum(row["entries"] for row in results),uncompressed_bytes=sum(row["uncompressed_bytes"] for row in results))
         print(json.dumps(report,sort_keys=True))
     else:
